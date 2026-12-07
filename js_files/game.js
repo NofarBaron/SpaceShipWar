@@ -1,6 +1,8 @@
-var shoot_key = null;
+const DEFAULT_SHOOT_KEY = 32;
+var shoot_key = DEFAULT_SHOOT_KEY;
 var users = [{username: 'n', password: 'n', firstname:'n', lastname: 'n', email: 'nn@gmail.com', birthdate: '01/01/1996'},{username: 'p', password: 'testuser'}];
 let loggedInUser = null;
+let isGuest = false;
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 const table = document.getElementById('myTable');
@@ -10,6 +12,17 @@ var audio = document.getElementById("startMusic");
 var playerHistory = [];
 var gameCounter = 1;
 var playerColor = 'media/player12.png'; //defualt player
+var gameActive = false;
+var gameSessionId = 0;
+var gameFrameId = null;
+var roundTimerId = null;
+var countdownIntervalId = null;
+var speedIntervalId = null;
+var speedStopTimeoutId = null;
+var remainingSeconds = 0;
+var keys = {};
+var countermy = 0;
+var booli = false;
 
 $(document).ready(function() {
 	$("#register-section").hide();
@@ -105,14 +118,10 @@ $(document).ready(function() {
 
 //**************** SET PREFERENCE *********************/
 function setShootKey(event){
-	let key_shot = document.getElementById("key-board-input").value;
-  shoot_key = event.keyCode;
-  if (event.keyCode=='32'){
-    alert("The choosen key is SPACE");
-  }
-  else{
-    alert("The choosen key is "+ event.key);
-  }
+  event.preventDefault();
+  shoot_key = event.key === ' ' ? DEFAULT_SHOOT_KEY : event.keyCode;
+  document.getElementById("key-board-input").value =
+    shoot_key === DEFAULT_SHOOT_KEY ? "Space" : event.key;
 }
 
 $(document).ready(function() {
@@ -151,10 +160,6 @@ $("#bluePlayer").click(function(){
 
 function setUserPreferences(){
 	limitTime = parseInt($("#rangeTime").val(), 10);
-  if (shoot_key==null){
-    alert("please press a keybord");
-    return false;
-  }
   alert("Let`s Play!");
   console.log("hide welcome sec");
   console.log("limit time is:"+ limitTime);
@@ -288,7 +293,14 @@ $(document).ready(function () {
 		},
 
   });
-		
+
+  $("#welcome-guest-btn").click(function(){
+	if (audio != null){
+		audio.pause();
+	}
+	playAsGuest();
+  });
+
 });
 
 function registrationUser(){
@@ -335,6 +347,7 @@ function logIn(){
 	if (user != null){
 		if (user['password'] == password){
 			loggedInUser = user;
+			isGuest = false;
 			alert("Welcome " + userName + "!");
 			setLogIn();
 			let form = $("#login-section-form");
@@ -357,6 +370,14 @@ function logIn(){
 
 		return false;
 	}
+}
+
+function playAsGuest(){
+	loggedInUser = null;
+	isGuest = true;
+	playerHistory = [];
+	gameCounter = 1;
+	setLogIn();
 }
 
 function setLogIn() {
@@ -405,19 +426,21 @@ function ResetPreferences(){
   $('.color-btn').removeClass('clicked');
   let form = $("#preference-form");
   form[0].reset();
-  shoot_key = null;
+  shoot_key = DEFAULT_SHOOT_KEY;
   limitTime = null;
   loggedInUser = null;
+  isGuest = false;
   gameCounter = 1;
   playerHistory = [];
+  document.getElementById("key-board-input").value = "Space";
 }
 
 //when the game end show the player his score table 
 function setUserTable(){
   //set the title of the table to the user name 
-  if (loggedInUser!=null){
-    document.getElementById('player-name').innerHTML = loggedInUser['username'];
-  }
+  document.getElementById('player-name').textContent = loggedInUser
+    ? loggedInUser['username']
+    : isGuest ? 'Guest' : '';
   //sort in decending order by 'score'
   playerHistory.sort(function(first, second) {
     return second[1] - first[1];
@@ -448,16 +471,37 @@ $(document).keydown(function(e) {
   }
 });
 /********************************************************************************************************* */
-var keys={};
 const restartButton = document.querySelector('#restart-button');
-var intervalId;
+const roundEndPanel = document.querySelector('#round-end-panel');
 
 restartButton.addEventListener('click', function() {
   startGame();
-
 });
+
+document.querySelector('#play-again-button').addEventListener('click', startGame);
+document.querySelector('#exit-game-button').addEventListener('click', exitGame);
+
+document.addEventListener('keydown', function(event){
+  keys[event.code] = true;
+  if (gameActive && event.keyCode === shoot_key){
+    countermy = 0;
+    booli = true;
+  }
+});
+document.addEventListener('keyup', function(event){
+  keys[event.code] = false;
+});
+
 function startGame(){
+  stopGame();
+  const currentGameId = ++gameSessionId;
+  roundEndPanel.style.display = 'none';
+  restartButton.style.display = '';
+  document.getElementById('game-canvas').style.display = '';
+  gameActive = true;
   keys={};
+  countermy = 0;
+  booli = false;
   var failsCoount=0
   var cahngeX=0
   var rocketStartingPosY=0
@@ -467,8 +511,7 @@ function startGame(){
   var xVal=0
   var playerPoints=0
   document.getElementById("points-display").textContent = "Player Points: " + playerPoints;
-  document.getElementById("pointsFails-display").textContent = "Number Of Fails: " + playerPoints;
-  document.getElementById("time-left").innerHTML = "Time Left: ";
+  document.getElementById("pointsFails-display").textContent = "Number Of Fails: " + failsCoount;
   var ranEnemyX=0;
   var ranEnemyY=0;
   var testo=1
@@ -477,54 +520,27 @@ function startGame(){
   debug=0
   var myVar = 2; // The variable to be updated
 
-  function updateTimer(){
-    // var seconds = Math.floor((limitTime % (60 * 1000)) / 1000);
-    document.getElementById("time-left").innerHTML = "Time Left: " + seconds;
-  }
-  setInterval(updateTimer, 1000);
-
-
-  function myTimer (){
-    timer = setTimeout(function() {
-      timeRemain=false
-      console.log("timer round is overrrrrrrrrrrrrrrrrrrrrr")
-      console.log(playerPoints)
-      if(playerPoints<100){
-          
-        var tupleRes=[gameCounter,playerPoints]
-        playerHistory.push(tupleRes);
-        gameCounter++
-        console.log("Playr"+playerHistory)
-        // playerHistory.push(dic);
-        // console.log("Results are" +playerHistory);
-        rocketObj=null
-        // playerPoints=null
-        enemies=null;
-        alert("You can do better!");
-        startGame();
-      }
-
-      if(playerPoints>=100){
-        var tupleRes=[gameCounter,playerPoints]
-        playerHistory.push(tupleRes);
-        gameCounter++
-        rocketObj=null
-        // playerPoints=null
-        enemies=null;
-        alert("You Win!");
-        startGame();
-      }
-    }, limitTime*1000);
-  }
-
-  myTimer();
+  remainingSeconds = Math.max(1, Number(limitTime) || 120);
+  updateTimeLeft();
+  countdownIntervalId = setInterval(function(){
+    remainingSeconds = Math.max(0, remainingSeconds - 1);
+    updateTimeLeft();
+    if (remainingSeconds === 0){
+      const isVictory = playerPoints >= 100;
+      endGame(isVictory ? 'Victory! You saved the galaxy!' : 'Time is up!', isVictory);
+    }
+  }, 1000);
+  roundTimerId = setTimeout(function(){
+    const isVictory = playerPoints >= 100;
+    endGame(isVictory ? 'Victory! You saved the galaxy!' : 'Time is up!', isVictory);
+  }, remainingSeconds * 1000);
 
   class rocketo {
     constructor() {
       this.x = 0;
       this.y = 0;
-      this.width=15;
-      this.height=10;
+      this.width=24;
+      this.height=16;
       this.speed=10;
       this.image=new Image();
       this.image.src='media/player11.png'
@@ -533,36 +549,37 @@ function startGame(){
 
 
 
-intervalId = setInterval(() => {
+speedIntervalId = setInterval(() => {
   // Update the variable
   enemySpeed+=0.5;
 }, 5000); // Run every 5 seconds (5000 milliseconds)
 
 // To stop the interval after a certain amount of time (e.g. 30 seconds)
-setTimeout(() => {
-  clearInterval(intervalId);
+speedStopTimeoutId = setTimeout(() => {
+  clearInterval(speedIntervalId);
 }, 20000); // Stop after 20 seconds 
 // Player properties
 const player = {
   x: 0,
-  y: canvas.height - 25,
-  width: 40,
-  height: 30,
+  y: canvas.height - 45,
+  width: 60,
+  height: 45,
   speed: 10,
   image: new Image(),
 };
 player.image.src = playerColor;
 player.image.onload = () => {
-  gameLoop();
+  if (gameActive && currentGameId === gameSessionId){
+    gameLoop();
+  }
 };
 
 const rocket = {
   x: 0,
   y: 0,
-  width: 25,
-  height: 20,
+  width: 24,
+  height: 56,
   speed: 10,
-  image: new Image(),
   usedAlready: 0,
 };
 
@@ -574,17 +591,15 @@ const rocket2 = {
   speed: 10,
   image: new Image(),
 };
-rocket.image.src = 'media/shootRocket.png';
 rocket2.image.src = 'media/shootRocket.png';
 
 
 // Enemies properties
 var enemies = [];
-var booli=false
 const enemyImage = new Image();
 enemyImage.src = 'media/enemy11.png';
-const enemyWidth = 30;
-const enemyHeight = 20;
+const enemyWidth = 70;
+const enemyHeight = 50;
 var enemySpeed = 2;
 
 
@@ -658,18 +673,20 @@ enemies.forEach((enemy) => {
 });
 
 ctx.drawImage(rocketob.image,rocketob.x ,rocketob.y, rocketob.width, rocketob.height);  
-rocketob.y+=0.5 
+rocketob.y+=3
     
 }
 
 
 // Game loop
-rocket.y=player.y   
-rocket.x=player.x 
-var countermy=0
+rocket.y=player.y - rocket.height;
+rocket.x=player.x + (player.width - rocket.width) / 2;
 
 function gameLoop() {
-  
+  if (!gameActive || currentGameId !== gameSessionId){
+    return;
+  }
+
   // Clear canvas
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -689,18 +706,21 @@ function gameLoop() {
   // shootRocket(rocketObj2);
   
  
-  document.addEventListener("keydown", function(event) {
-    if (event.keyCode === shoot_key) {
-      countermy=0;
-      // do something when space is clicked
-      booli=true
-    }
-  });
-
   if (booli==true){
     if(countermy==0){
-    ctx.drawImage(rocket.image,rocket.x , rocket.y, rocket.width, rocket.height);  
-    rocket.y-=1.5
+    const laserGradient = ctx.createLinearGradient(rocket.x, 0, rocket.x + rocket.width, 0);
+    laserGradient.addColorStop(0, "rgba(255, 35, 55, 0.18)");
+    laserGradient.addColorStop(0.35, "#ff304f");
+    laserGradient.addColorStop(0.5, "#ffffff");
+    laserGradient.addColorStop(0.65, "#ff304f");
+    laserGradient.addColorStop(1, "rgba(255, 35, 55, 0.18)");
+    ctx.save();
+    ctx.shadowColor = "#ff1f3d";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = laserGradient;
+    ctx.fillRect(rocket.x, rocket.y, rocket.width, rocket.height);
+    ctx.restore();
+    rocket.y-=6
     }
   } 
 
@@ -772,7 +792,7 @@ function gameLoop() {
 
   // Check for collision between player and enemies
   if(rocketObj!=null){
-    if(rocketObj.y==canvas.height )
+    if(rocketObj.y>=canvas.height )
     {
       // console.log("this cond");
       smallCo=0;
@@ -791,7 +811,7 @@ function gameLoop() {
       // shootRocket(rocketObj)
     }
 
-    if(rocketObj2.y==canvas.height )
+    if(rocketObj2.y>=canvas.height )
     
     {
       smallCo=0; 
@@ -808,8 +828,8 @@ if (enemies!=null){
       countermy==0)) 
       {
       enemies.splice(index, 1);
-      rocket.y=player.y   
-      rocket.x=player.x 
+      rocket.y=player.y - rocket.height;
+      rocket.x=player.x + (player.width - rocket.width) / 2;
       countermy++;
       booli=false
       console.log("The row is"+ enemy.rowEne)
@@ -819,12 +839,16 @@ if (enemies!=null){
    
     if((rocket.y<0))
     {
-      rocket.y=player.y   
-      rocket.x=player.x 
+      rocket.y=player.y - rocket.height;
+      rocket.x=player.x + (player.width - rocket.width) / 2;
       booli=false
       countermy++;
     }
   });
+}
+if (gameActive && enemies.length === 0){
+  endGame('Victory! You cleared the battlefield!', true);
+  return;
 }
 if (rocketObj!=null){
   if (
@@ -843,75 +867,61 @@ if (rocketObj!=null){
     // rocketObj.x=0
     failsCoount++;
     // var rocketObj = new rocketo();
-    if(failsCoount>2){
-        clearTimeout(timer);
-        failsCoount=0;
-        // alert("you can do better");
-        endGame(1);
-    }
-
     document.getElementById("pointsFails-display").textContent = "Number Of Fails: " + failsCoount;
+    if(failsCoount>2){
+      endGame("You Lost!");
+      return;
+    }
   }
 }
-  requestAnimationFrame(gameLoop);
+  if (gameActive){
+    gameFrameId = requestAnimationFrame(gameLoop);
+  }
 }
 
-// Handle keyboard input
- keys = {};
-  document.addEventListener('keydown', (event) => {
-    keys[event.code] = true;
-  });
-  document.addEventListener('keyup', (event) => {
-    keys[event.code] = false;
-  });
-
-// document.addEventListener('keydown', launchRocketOnSpace);
   createEnemies();
-  function endGame(x){
-    if(x==1){
-      var tupleRes=[gameCounter,playerPoints]
-      playerHistory.push(tupleRes);
-      gameCounter++
-      console.log("Results are" + playerHistory)
-      rocketObj=null
-      enemies=null;
-      
-      startGame();
-      
-      // clearTimeout(timer);
-    
-      alert("You Lost!");
-      clearTimeout(timer);
-        startGame();
+  function endGame(result, isVictory = false){
+    if (!gameActive || currentGameId !== gameSessionId){
+      return;
     }
-    
-    if(x==2){
-      
-      dic = {game_num:gameCounter.toString(), score:playerPoints.toString()};
-      playerHistory.push(dic);
-        
-      // playerHistory.push(playerPoints);
-      console.log("Results are" +playerHistory)
-      rocketObj=null
-      enemies=null;
-      alert("You Win!");
-      startGame();
-    
-      if(x==3){
-            alert("You can do better!");
-                    
-      }
-
-    }
+    gameActive = false;
+    stopGame();
+    playerHistory.push([gameCounter, playerPoints]);
+    gameCounter++;
+    document.getElementById('round-result').textContent = result;
+    roundEndPanel.classList.toggle('is-victory', isVictory);
+    roundEndPanel.style.display = 'flex';
+    restartButton.style.display = 'none';
   }
 }
 
 function breakGame(){
-  rocketObj=null
-  enemies=null;
-  clearTimeout(timer);
-  clearInterval(intervalId);
-  console.log("Game is broken"); 
+  gameActive = false;
+  stopGame();
 }
 
+function stopGame(){
+  clearTimeout(roundTimerId);
+  clearInterval(countdownIntervalId);
+  clearInterval(speedIntervalId);
+  clearTimeout(speedStopTimeoutId);
+  if (gameFrameId !== null){
+    cancelAnimationFrame(gameFrameId);
+    gameFrameId = null;
+  }
+}
 
+function updateTimeLeft(){
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  document.getElementById('time-left').textContent =
+    `Time Left: ${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function exitGame(){
+  setUserTable();
+  breakGame();
+  setLogOut();
+  ResetPreferences();
+  $("#welcome-section-notLoggedIn").show();
+}

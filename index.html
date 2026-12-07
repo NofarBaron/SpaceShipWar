@@ -58,6 +58,9 @@
 				<li>
 					<button id="welcome-registration-btn" type="button" class="btn" data-text="color">SIGN UP</button>
 				</li>
+				<li>
+					<button id="welcome-guest-btn" type="button" class="btn" data-text="color">PLAY AS GUEST</button>
+				</li>
 			</ul>
 		</div>
 	</section>
@@ -118,10 +121,10 @@
 					</h3>
 					<div id="preference-keys">
 						<p>
-							Press any key to choose the desired key to shoot with and then Enter.
+							Space is the default shooting key. Press another key here to change it.
 						</p>
 						<div>
-							<input type="text" id="key-board-input" onkeydown="setShootKey(event)" required/>
+							<input type="text" id="key-board-input" value="Space" aria-label="Shooting key" onkeydown="setShootKey(event)"/>
 						</div>
 					</div>
 				</div>
@@ -161,10 +164,18 @@
 		<audio loop="true" id="startMusic">
 			<source src="audio/space.mp3" type="audio/mpeg">
 		</audio>
-		<canvas id="game-canvas"></canvas>
+		<canvas id="game-canvas" width="800" height="600"></canvas>
 		<div id="points-display" style="font-size: 30px;"></div>
 		<div id="pointsFails-display" style="font-size: 30px;"></div>
 		<div id="time-left" style="font-size: 30px;"></div>
+		<div id="round-end-panel" aria-live="polite">
+			<div class="round-end-card">
+				<h2 id="round-result"></h2>
+				<p id="round-prompt">Would you like to play again?</p>
+				<button id="play-again-button" class="btn" type="button">YES, PLAY AGAIN</button>
+				<button id="exit-game-button" class="btn" type="button">NO, EXIT TO HOME</button>
+			</div>
+		</div>
 		<button id="restart-button">Restart Game</button>
 	</section>
 	
